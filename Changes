@@ -1,6 +1,9 @@
 Revision history for URI
 
 {{$NEXT}}
+    - Looking up the class for an unknown scheme or urn: namespace no longer
+      creates a package stash for it, and the caches of failed lookups are
+      now bounded, so memory use no longer grows with each distinct name
 
 5.40      2026-10-19 19:56:29Z
     - URI->new no longer dies on malformed geo: URIs; the URI::geo accessors

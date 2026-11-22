@@ -149,7 +149,58 @@ sub _uric_escape {
     return $str;
 }
 
+# Negative cache of classes that could not be loaded, so that repeatedly
+# seeing the same unknown scheme does not search @INC every time.  It is
+# bounded because the scheme grammar admits an unlimited number of names.
 my %require_attempted;
+my $REQUIRE_ATTEMPTED_MAX = 1000;
+
+# True if $class has a non-empty @ISA.  Unlike testing @{"${class}::ISA"}
+# this walks the symbol table without creating stashes or globs, so probing
+# for an unknown class leaves nothing behind.
+sub _has_isa {
+    my $class = shift;
+    no strict 'refs';
+    my $stash = \%main::;
+    for my $part (split /::/, $class) {
+        my $glob = $stash->{"${part}::"};
+        return 0 unless defined $glob && ref \$glob eq 'GLOB';
+        $stash = *{$glob}{HASH} or return 0;
+    }
+    my $isa = $stash->{ISA};
+    return 0 unless defined $isa && ref \$isa eq 'GLOB';
+    my $array = *{$isa}{ARRAY};
+    return $array && @$array ? 1 : 0;
+}
+
+# True if $class could name a module file in @INC: a plain package name
+# whose file name fits within common file system limits.  Longer names can
+# never load anything, so they are neither looked up nor cached.
+sub _is_loadable_name {
+    my $class = shift;
+    return 0 unless $class =~ /\A[A-Za-z_]\w*(?:::\w+)*\z/;
+    my ($last) = $class =~ /(\w+)\z/;
+    return length($last) <= 200 ? 1 : 0;
+}
+
+# Load $class if it can be found in @INC.  A file-path require is used
+# rather than a string eval of "require $class", because compiling the
+# bareword would create the class's stash even when loading fails.
+sub _try_require {
+    my $class = shift;
+    return unless _is_loadable_name($class);
+    (my $file = "$class.pm") =~ s{::}{/}g;
+
+    # A file that failed to compile is left in %INC as undef.  Requiring it
+    # again dies with "Attempt to reload", so treat it as not found.
+    return if exists $INC{$file} && !defined $INC{$file};
+
+    my $_old_error = $@;
+    eval { require $file };
+    die $@ if $@ && $@ !~ /Can\'t locate.*in \@INC/;
+    $@ = $_old_error;
+    return;
+}
 
 sub implementor {
     my ($scheme, $impclass) = @_;
@@ -181,20 +232,18 @@ sub implementor {
     $ic =~ s/\./_O/g;
     $ic =~ s/\-/_/g;
 
-    no strict 'refs';
-
     # check we actually have one for the scheme:
-    unless (@{"${ic}::ISA"}) {
-        if (not exists $require_attempted{$ic}) {
-            $require_attempted{$ic} = 1;
+    unless (_has_isa($ic)) {
+        return undef unless _is_loadable_name($ic);
+        return undef if exists $require_attempted{$ic};
 
-            # Try to load it
-            my $_old_error = $@;
-            eval "require $ic";
-            die $@ if $@ && $@ !~ /Can\'t locate.*in \@INC/;
-            $@ = $_old_error;
-        }
-        return undef unless @{"${ic}::ISA"};
+        # Record the attempt before loading, so a module that dies while
+        # compiling is not loaded again on every call.
+        %require_attempted = ()
+            if keys %require_attempted >= $REQUIRE_ATTEMPTED_MAX;
+        $require_attempted{$ic} = 1;
+        _try_require($ic);
+        return undef unless _has_isa($ic);
     }
 
     $ic->_init_implementor($scheme);
