@@ -149,7 +149,68 @@ sub _uric_escape {
     return $str;
 }
 
-my %require_attempted;
+# Classes with no module in @INC, so that repeatedly seeing the same
+# unknown scheme does not search @INC every time.  It is only a speed-up,
+# and is emptied when full because the scheme grammar admits an unlimited
+# number of names.
+my %not_found;
+my $NOT_FOUND_MAX = 1000;
+
+# Classes whose module was found but failed to load.  These are never
+# loaded again.  There is at most one entry per module file in @INC.
+my %load_failed;
+
+# True if $class has a non-empty @ISA.  Unlike testing @{"${class}::ISA"}
+# this walks the symbol table without creating stashes or globs, so probing
+# for an unknown class leaves nothing behind.
+sub _has_isa {
+    my $class = shift;
+    no strict 'refs';
+    my $stash = \%main::;
+    for my $part (split /::/, $class) {
+        my $glob = $stash->{"${part}::"};
+        return 0 unless defined $glob && ref \$glob eq 'GLOB';
+        $stash = *{$glob}{HASH} or return 0;
+    }
+    my $isa = $stash->{ISA};
+    return 0 unless defined $isa && ref \$isa eq 'GLOB';
+    my $array = *{$isa}{ARRAY};
+    return $array && @$array ? 1 : 0;
+}
+
+# True if $class, a package name, is or can be loaded as an implementor
+# class, that is, one with an @ISA.
+sub _load_implementor {
+    my $class = shift;
+    return 1 if _has_isa($class);
+    return 0 if $load_failed{$class} || $not_found{$class};
+
+    # File names are limited to 255 bytes, so "$name.pm" cannot exist for a
+    # longer name.  Don't search for those, and don't keep them as keys.
+    return 0 if $class =~ /\w{253}\z/;
+
+    # Require by file path rather than a string eval of "require $class",
+    # because compiling the bareword would create the class's stash even
+    # when there is no such module.
+    (my $file = "$class.pm") =~ s{::}{/}g;
+    my $old_error = $@;
+    my $ok        = eval { require $file; 1 };
+    my $error     = $@;
+    $@ = $old_error;
+    return _has_isa($class) if $ok;
+
+    if ($error =~ /\ACan't locate \Q$file\E in \@INC/) {
+        %not_found = () if keys %not_found >= $NOT_FOUND_MAX;
+        $not_found{$class} = 1;
+        return 0;
+    }
+
+    # The module exists but is broken.  One that only lacks a prerequisite
+    # of its own (URI::urn::isbn without Business::ISBN) is quietly ignored.
+    $load_failed{$class} = 1;
+    die $error unless $error =~ /Can't locate.*in \@INC/;
+    return _has_isa($class);
+}
 
 sub implementor {
     my ($scheme, $impclass) = @_;
@@ -181,21 +242,8 @@ sub implementor {
     $ic =~ s/\./_O/g;
     $ic =~ s/\-/_/g;
 
-    no strict 'refs';
-
     # check we actually have one for the scheme:
-    unless (@{"${ic}::ISA"}) {
-        if (not exists $require_attempted{$ic}) {
-            $require_attempted{$ic} = 1;
-
-            # Try to load it
-            my $_old_error = $@;
-            eval "require $ic";
-            die $@ if $@ && $@ !~ /Can\'t locate.*in \@INC/;
-            $@ = $_old_error;
-        }
-        return undef unless @{"${ic}::ISA"};
-    }
+    return undef unless _load_implementor($ic);
 
     $ic->_init_implementor($scheme);
     $implements{$scheme} = $ic;
