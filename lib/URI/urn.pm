@@ -9,7 +9,11 @@ use parent 'URI';
 
 use Carp qw(carp);
 
+# Cache of NID => implementing class.  It is emptied when full, and NIDs
+# too long to name a module file are not kept, because the NID grammar
+# admits an unlimited number of names of unlimited length.
 my %implementor;
+my $IMPLEMENTOR_MAX = 1000;
 
 sub _init {
     my $class = shift;
@@ -27,22 +31,16 @@ sub _init {
         $id =~ s/-/_/g;
         $id = "_$id" if $id =~ /^\d/;
 
-        $impclass = "URI::urn::$id";
-        no strict 'refs';
-        unless (@{"${impclass}::ISA"}) {
-
-            # Try to load it
-            my $_old_error = $@;
-            eval "require $impclass";
-            die $@ if $@ && $@ !~ /Can\'t locate.*in \@INC/;
-            $@        = $_old_error;
-            $impclass = "URI::urn" unless @{"${impclass}::ISA"};
-        }
+        my $try = "URI::urn::$id";
+        $impclass = $try if URI::_load_implementor($try);
     }
     else {
         carp("Illegal namespace identifier '$nid' for URN '$self'") if $^W;
     }
-    $implementor{$nid} = $impclass;
+    if (length($nid) <= 252) {
+        %implementor = () if keys %implementor >= $IMPLEMENTOR_MAX;
+        $implementor{$nid} = $impclass;
+    }
     return $impclass->_urn_init($self, $nid);
 }
 
