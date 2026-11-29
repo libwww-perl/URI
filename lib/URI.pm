@@ -149,11 +149,16 @@ sub _uric_escape {
     return $str;
 }
 
-# Negative cache of classes that could not be loaded, so that repeatedly
-# seeing the same unknown scheme does not search @INC every time.  It is
-# bounded because the scheme grammar admits an unlimited number of names.
-my %require_attempted;
-my $REQUIRE_ATTEMPTED_MAX = 1000;
+# Classes with no module in @INC, so that repeatedly seeing the same
+# unknown scheme does not search @INC every time.  It is only a speed-up,
+# and is emptied when full because the scheme grammar admits an unlimited
+# number of names.
+my %not_found;
+my $NOT_FOUND_MAX = 1000;
+
+# Classes whose module was found but failed to load.  These are never
+# loaded again.  There is at most one entry per module file in @INC.
+my %load_failed;
 
 # True if $class has a non-empty @ISA.  Unlike testing @{"${class}::ISA"}
 # this walks the symbol table without creating stashes or globs, so probing
@@ -173,33 +178,38 @@ sub _has_isa {
     return $array && @$array ? 1 : 0;
 }
 
-# True if $class could name a module file in @INC: a plain package name
-# whose file name fits within common file system limits.  Longer names can
-# never load anything, so they are neither looked up nor cached.
-sub _is_loadable_name {
+# True if $class, a package name, is or can be loaded as an implementor
+# class, that is, one with an @ISA.
+sub _load_implementor {
     my $class = shift;
-    return 0 unless $class =~ /\A[A-Za-z_]\w*(?:::\w+)*\z/;
-    my ($last) = $class =~ /(\w+)\z/;
-    return length($last) <= 200 ? 1 : 0;
-}
+    return 1 if _has_isa($class);
+    return 0 if $load_failed{$class} || $not_found{$class};
 
-# Load $class if it can be found in @INC.  A file-path require is used
-# rather than a string eval of "require $class", because compiling the
-# bareword would create the class's stash even when loading fails.
-sub _try_require {
-    my $class = shift;
-    return unless _is_loadable_name($class);
+    # File names are limited to 255 bytes, so "$name.pm" cannot exist for a
+    # longer name.  Don't search for those, and don't keep them as keys.
+    return 0 if $class =~ /\w{253}\z/;
+
+    # Require by file path rather than a string eval of "require $class",
+    # because compiling the bareword would create the class's stash even
+    # when there is no such module.
     (my $file = "$class.pm") =~ s{::}{/}g;
+    my $old_error = $@;
+    my $ok        = eval { require $file; 1 };
+    my $error     = $@;
+    $@ = $old_error;
+    return _has_isa($class) if $ok;
 
-    # A file that failed to compile is left in %INC as undef.  Requiring it
-    # again dies with "Attempt to reload", so treat it as not found.
-    return if exists $INC{$file} && !defined $INC{$file};
+    if ($error =~ /\ACan't locate \Q$file\E in \@INC/) {
+        %not_found = () if keys %not_found >= $NOT_FOUND_MAX;
+        $not_found{$class} = 1;
+        return 0;
+    }
 
-    my $_old_error = $@;
-    eval { require $file };
-    die $@ if $@ && $@ !~ /Can\'t locate.*in \@INC/;
-    $@ = $_old_error;
-    return;
+    # The module exists but is broken.  One that only lacks a prerequisite
+    # of its own (URI::urn::isbn without Business::ISBN) is quietly ignored.
+    $load_failed{$class} = 1;
+    die $error unless $error =~ /Can't locate.*in \@INC/;
+    return _has_isa($class);
 }
 
 sub implementor {
@@ -233,18 +243,7 @@ sub implementor {
     $ic =~ s/\-/_/g;
 
     # check we actually have one for the scheme:
-    unless (_has_isa($ic)) {
-        return undef unless _is_loadable_name($ic);
-        return undef if exists $require_attempted{$ic};
-
-        # Record the attempt before loading, so a module that dies while
-        # compiling is not loaded again on every call.
-        %require_attempted = ()
-            if keys %require_attempted >= $REQUIRE_ATTEMPTED_MAX;
-        $require_attempted{$ic} = 1;
-        _try_require($ic);
-        return undef unless _has_isa($ic);
-    }
+    return undef unless _load_implementor($ic);
 
     $ic->_init_implementor($scheme);
     $implements{$scheme} = $ic;

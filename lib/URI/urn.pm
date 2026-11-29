@@ -9,19 +9,11 @@ use parent 'URI';
 
 use Carp qw(carp);
 
-# Cache of NID => implementing class.  Bounded in entries, and NIDs too
-# long to be a module name are not cached, because the NID grammar admits
-# an unlimited number of names of unlimited length.
+# Cache of NID => implementing class.  It is emptied when full, and NIDs
+# too long to name a module file are not kept, because the NID grammar
+# admits an unlimited number of names of unlimited length.
 my %implementor;
 my $IMPLEMENTOR_MAX = 1000;
-
-sub _remember {
-    my ($nid, $impclass) = @_;
-    return if length($nid) > 200;
-    %implementor       = () if keys %implementor >= $IMPLEMENTOR_MAX;
-    $implementor{$nid} = $impclass;
-    return;
-}
 
 sub _init {
     my $class = shift;
@@ -40,22 +32,15 @@ sub _init {
         $id = "_$id" if $id =~ /^\d/;
 
         my $try = "URI::urn::$id";
-        if (URI::_has_isa($try)) {
-            $impclass = $try;
-        }
-        elsif (URI::_is_loadable_name($try)) {
-
-            # Record the fallback before loading, so a module that dies
-            # while loading is not loaded again on every call.
-            _remember($nid, $impclass);
-            URI::_try_require($try);
-            $impclass = $try if URI::_has_isa($try);
-        }
+        $impclass = $try if URI::_load_implementor($try);
     }
     else {
         carp("Illegal namespace identifier '$nid' for URN '$self'") if $^W;
     }
-    _remember($nid, $impclass);
+    if (length($nid) <= 252) {
+        %implementor = () if keys %implementor >= $IMPLEMENTOR_MAX;
+        $implementor{$nid} = $impclass;
+    }
     return $impclass->_urn_init($self, $nid);
 }
 

@@ -143,7 +143,7 @@ sub count_stashes {
     # The length limit applies to names that cannot be a module file only.
     my $count = 0;
     local @INC = (sub { ++$count; return });
-    for my $case ([200, 1], [201, 0]) {
+    for my $case ([252, 1], [253, 0]) {
         my ($len, $want) = @$case;
         $count = 0;
         URI->new(('y' x $len) . ':foo');
@@ -193,6 +193,10 @@ sub count_stashes {
     for (1 .. 3) {
         eval { URI->new('xfalse:foo') };
         eval { URI->new('urn:xfalse:foo') };
+
+        # Clearing the bounded caches must not get the module run again.
+        URI->new("xfalsefill$_:foo")     for 1 .. 1500;
+        URI->new("urn:xfalsefill$_:foo") for 1 .. 1500;
     }
     is($xfalse_runs{'URI/xfalse.pm'},     1, 'false scheme module run once');
     is($xfalse_runs{'URI/urn/xfalse.pm'}, 1, 'false NID module run once');
