@@ -1,6 +1,9 @@
 Revision history for URI
 
 {{$NEXT}}
+    - URI::smb treats an empty or "0" user or authdomain as a real value
+      instead of a missing one, and user(undef) and authdomain(undef) now
+      remove the user or the authdomain (GH#210)
 
 5.40      2026-10-19 19:56:29Z
     - URI->new no longer dies on malformed geo: URIs; the URI::geo accessors

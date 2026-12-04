@@ -13,12 +13,19 @@ sub default_port {445}
 
 sub user {
     my $self = shift;
-    my $new  = shift;
     my ($user, $authdomain) = _parse_user($self->_raw_user);
-    if ($new) {
-        $self->_raw_user($authdomain
-            ? _smb_escape($authdomain) . ';' . _smb_escape($new)
-            : _smb_escape($new));
+    if (@_) {
+        my $new = shift;
+        if (defined $new) {
+            $self->_raw_user(
+                defined $authdomain
+                ? _smb_escape($authdomain) . ';' . _smb_escape($new)
+                : _smb_escape($new));
+        }
+        else {
+            # Like URI::_userpass, undef removes the user (and the authdomain).
+            $self->SUPER::user(undef);
+        }
         $user = $new;
     }
     return $user;
@@ -26,12 +33,15 @@ sub user {
 
 sub authdomain {
     my $self = shift;
-    my $new  = shift;
     my ($user, $authdomain) = _parse_user($self->_raw_user);
 
     # it must not be possible to set authdomain without user
-    if ($user && $new) {
-        $self->_raw_user(_smb_escape($new) . ';' . _smb_escape($user));
+    if (@_ && defined $user) {
+        my $new = shift;
+        $self->_raw_user(
+            defined $new
+            ? _smb_escape($new) . ';' . _smb_escape($user)
+            : _smb_escape($user));
         $authdomain = $new;
     }
     return $authdomain;
@@ -64,11 +74,13 @@ sub _smb_escape {
 }
 
 sub _parse_user {
-    my $input = shift or return;
+    my $input = shift;
+    return unless defined $input;
     my ($authdomain, $user) = split ';', $input, 2;
-    return $user
+    return
+        defined $user
         ? (uri_unescape($user), uri_unescape($authdomain))
-        : uri_unescape($authdomain);
+        : uri_unescape($input);
 }
 
 1;
@@ -94,11 +106,13 @@ The default port for accessing Samba/Windows File Servers is 445
 
 =head2 user
 
-Get or set the user part of the URI (without the authdomain)
+Get or set the user part of the URI (without the authdomain). Setting it to
+C<undef> removes the user and the authdomain, but keeps any password.
 
 =head2 authdomain
 
-Get or set the authentication authdomain part of the URI. This value is only available if the user is already set.
+Get or set the authentication authdomain part of the URI. This value is only available if the user is already set. Setting it to C<undef>
+removes the authdomain and keeps the user and password.
 
 =head2 sharename
 
