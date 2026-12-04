@@ -142,4 +142,76 @@ subtest 'user setter on a password-only userinfo' => sub {
     is($uri->password,  'pw',                              'password is kept');
 };
 
+# GH#210: '' and '0' are real values, not "absent".
+subtest 'empty user keeps the authdomain' => sub {
+    my $uri = URI->new('smb://dom;@server/share$/path');
+    is($uri->user,       '',    'user is empty');
+    is($uri->authdomain, 'dom', 'authdomain is not read as the user');
+};
+
+subtest 'user 0 keeps the authdomain' => sub {
+    my $uri = URI->new('smb://dom;0@server/share$/path');
+    is($uri->user,       '0',   'user is 0');
+    is($uri->authdomain, 'dom', 'authdomain');
+};
+
+subtest 'userinfo of 0' => sub {
+    my $uri = URI->new('smb://0@server/share$/path');
+    is($uri->user,       '0',   'user is 0');
+    is($uri->authdomain, undef, 'no authdomain');
+};
+
+subtest 'empty authdomain' => sub {
+    my $uri = URI->new('smb://;u@server/share$/path');
+    is($uri->user,       'u', 'user');
+    is($uri->authdomain, '',  'authdomain is present but empty');
+};
+
+subtest 'setting user and authdomain to 0' => sub {
+    my $uri = URI->new('smb://server/share$/path');
+    $uri->user('0');
+    is($uri->as_string, 'smb://0@server/share$/path', 'user 0 is written');
+    $uri->authdomain('0');
+    is(
+        $uri->as_string,
+        'smb://0;0@server/share$/path',
+        'authdomain 0 is written'
+    );
+    $uri->user('u');
+    is(
+        $uri->as_string,
+        'smb://0;u@server/share$/path',
+        'authdomain 0 is kept when the user changes'
+    );
+};
+
+subtest 'user(undef) clears the user and the authdomain' => sub {
+    my $uri = URI->new('smb://dom;u@server/share$/path');
+    $uri->user(undef);
+    is($uri->as_string,  'smb://server/share$/path', 'as_string');
+    is($uri->user,       undef,                      'user');
+    is($uri->authdomain, undef,                      'authdomain');
+
+    $uri = URI->new('smb://dom;u:pw@server/share$/path');
+    $uri->user(undef);
+    is($uri->as_string, 'smb://:pw@server/share$/path', 'the password is kept');
+    is($uri->authdomain, undef,                         'authdomain is gone');
+};
+
+subtest 'authdomain(undef) drops only the authdomain' => sub {
+    my $uri = URI->new('smb://dom;u:pw@server/share$/path');
+    $uri->authdomain(undef);
+    is($uri->as_string,  'smb://u:pw@server/share$/path', 'as_string');
+    is($uri->authdomain, undef,                           'authdomain');
+    is($uri->user,       'u',                             'user is kept');
+    is($uri->password,   'pw',                            'password is kept');
+};
+
+subtest 'getters do not modify the URI' => sub {
+    my $uri = URI->new('smb://dom;u@server/share$/path');
+    $uri->user;
+    $uri->authdomain;
+    is($uri->as_string, 'smb://dom;u@server/share$/path', 'unchanged');
+};
+
 done_testing();
