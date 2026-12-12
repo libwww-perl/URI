@@ -22,7 +22,7 @@ jobs:
       - uses: shogo82148/actions-setup-perl@v1
         with:
           perl-version: "5.42"
-      - uses: oalders/install-ubi-action@v0.0.6
+      - uses: oalders/install-ubi-action@v0.0.8
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           projects: |
