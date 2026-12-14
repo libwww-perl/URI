@@ -1,6 +1,8 @@
 Revision history for URI
 
 {{$NEXT}}
+    - URI::mailto::to() no longer warns on a valueless "to" header, and no
+      longer returns an empty recipient for a valueless or empty one (GH#218)
 
 5.40      2026-10-19 19:56:29Z
     - URI->new no longer dies on malformed geo: URIs; the URI::geo accessors

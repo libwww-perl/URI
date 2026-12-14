@@ -32,7 +32,7 @@ sub to {
     while (@old) {
         my $h = shift @old;
         my $v = shift @old;
-        push(@to, $v) if lc($h) eq "to";
+        push(@to, $v) if lc($h) eq "to" && defined $v && length $v;
     }
     join(",", @to);
 }
