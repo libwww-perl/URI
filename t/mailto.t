@@ -58,6 +58,20 @@ TODO: {
         '... and stringification works';
 }
 
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+    $u = URI->new(q{mailto:a@b?to});
+    is $u->to, q{a@b}, 'a bare to field adds no empty recipient';
+    is_deeply \@warnings, [], '... and does not warn';
+
+    $u = URI->new(q{mailto:a@b?to=});
+    is $u->to, q{a@b}, 'an empty to field adds no empty recipient';
+
+    $u = URI->new(q{mailto:?to=a@b});
+    is $u->to, q{a@b}, 'an empty address before ? adds no empty recipient';
+}
+
 # RFC 5321 (4.1.3) - Address Literals
 
 # IPv4
