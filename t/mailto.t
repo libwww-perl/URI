@@ -71,4 +71,20 @@ is $u->to, 'user@[IPv6:fe80::e828:209d:20e:c0ae]', 'IPv4 host name';
 is $u, 'mailto:user@[IPv6:fe80::e828:209d:20e:c0ae]',
     '... and stringification works';
 
+# RFC 6068 (2) - everything before the first "?" is the "to" field, so "&",
+# ";" and "=" there must not start another header (GH#216)
+$u = URI->new('mailto:a;b@example.com');
+is $u->to, 'a;b@example.com', 'unescaped ";" in the address is kept';
+is_deeply [$u->headers], [to => 'a;b@example.com'],
+    '... and does not add a header';
+
+$u = URI->new('mailto:a&b=c@example.com?subject=hi');
+is $u->to, 'a&b=c@example.com', 'unescaped "&" and "=" in the address are kept';
+is_deeply [$u->headers], [to => 'a&b=c@example.com', subject => 'hi'],
+    '... and the real headers are still parsed';
+
+$u = URI->new('mailto:');
+$u->to('a;b@example.com');
+is $u->to, 'a;b@example.com', 'an address with ";" set by to() reads back';
+
 done_testing;

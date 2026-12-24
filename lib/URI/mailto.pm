@@ -42,8 +42,13 @@ sub headers {
     my $self = shift;
 
     # The trick is to just treat everything as the query string...
-    my $opaque = "to=" . $self->opaque;
-    $opaque =~ s/\?/&/;
+    # Everything before the first "?" is the "to" field, so escape the
+    # characters that would otherwise split it into more fields.
+    my ($to, $hfields) = split /\?/, $self->opaque, 2;
+    $to = "" unless defined $to;
+    $to =~ s/([&;=])/URI::Escape::escape_char($1)/eg;
+    my $opaque = "to=$to";
+    $opaque .= "&$hfields" if defined $hfields;
 
     if (@_) {
         my @new = @_;

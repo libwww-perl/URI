@@ -1,6 +1,9 @@
 Revision history for URI
 
 {{$NEXT}}
+    - URI::mailto: an unescaped "&" or ";" in the address part of a parsed
+      mailto: URI no longer splits it into extra headers in to() and
+      headers() (GH#216)
 
 5.40      2026-10-19 19:56:29Z
     - URI->new no longer dies on malformed geo: URIs; the URI::geo accessors
