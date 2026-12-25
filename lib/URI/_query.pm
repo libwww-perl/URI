@@ -48,13 +48,14 @@ sub query_form {
         my @query;
         while (my ($key, $vals) = splice(@_, 0, 2)) {
             $key = '' unless defined $key;
-            $key =~ s/([;\/?:@&=+,\$\[\]%])/ URI::Escape::escape_char($1)/eg;
+            $key
+                =~ s/([^\x00-\x7F]|[;\/?:@&=+,\$\[\]%])/ URI::Escape::escape_char($1)/eg;
             $key =~ s/ /+/g;
             $vals = [_is_array($vals) ? @$vals : $vals];
             for my $val (@$vals) {
                 if (defined $val) {
                     $val
-                        =~ s/([;\/?:@&=+,\$\[\]%])/ URI::Escape::escape_char($1)/eg;
+                        =~ s/([^\x00-\x7F]|[;\/?:@&=+,\$\[\]%])/ URI::Escape::escape_char($1)/eg;
                     $val =~ s/ /+/g;
                     push(@query, "$key=$val");
                 }
