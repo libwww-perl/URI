@@ -15,11 +15,28 @@ is $u->to, 'larry@wall.org',        '... and sets new value';
 is $u,     'mailto:larry@wall.org', '... and stringification works';
 
 $u->to("?/#");
-is $u->to, "?/#",            'to() accepts chars that need escaping';
-is $u,     'mailto:%3F/%23', '... and stringification escapes them';
+is $u->to, "?/#",              'to() accepts chars that need escaping';
+is $u,     'mailto:%3F%2F%23', '... and stringification escapes them';
 
 my @h = $u->headers;
 ok @h == 2 && "@h" eq "to ?/#", '... and headers() returns the correct values';
+
+# RFC 6068 section 2 requires "/" in an addr-spec to be percent-encoded.
+$u = URI->new("mailto:");
+$u->to("a/b\@example.com");
+is $u->to, 'a/b@example.com',          'to() accepts a "/" in the local part';
+is $u,     'mailto:a%2Fb@example.com', '... and stringification escapes it';
+
+$u = URI->new("mailto:");
+$u->headers(to => 'a/b@example.com,c/d@example.com');
+is $u, 'mailto:a%2Fb@example.com,c%2Fd@example.com',
+    'headers() escapes "/" in every recipient';
+is $u->to, 'a/b@example.com,c/d@example.com',
+    '... and to() reads the recipients back unescaped';
+
+$u = URI->new('mailto:a%2Fb@example.com');
+is $u->to, 'a/b@example.com', 'an already escaped "/" is parsed correctly';
+is $u,     'mailto:a%2Fb@example.com', '... and not escaped twice';
 
 $u->headers(
     to      => 'gisle@aas.no',

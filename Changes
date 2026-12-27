@@ -1,6 +1,8 @@
 Revision history for URI
 
 {{$NEXT}}
+    - URI::mailto now percent-encodes "/" in recipients set via to() or
+      headers(), as RFC 6068 section 2 requires (GH#217)
 
 5.40      2026-10-19 19:56:29Z
     - URI->new no longer dies on malformed geo: URIs; the URI::geo accessors
